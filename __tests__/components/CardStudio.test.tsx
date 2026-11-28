@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CardStudio } from "@/components/CardStudio";
@@ -25,6 +25,10 @@ vi.mock("@/components/ReportInsights", () => ({
 }));
 
 describe("CardStudio profile tabs", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("switches between overview, scouting report, and activity", async () => {
     const user = userEvent.setup();
     render(<CardStudio card={makeScoutCard()} />);
@@ -47,6 +51,7 @@ describe("CardStudio profile tabs", () => {
   });
 
   it("opens share pack with style-aware social links and README badge", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://iceovr.app");
     const user = userEvent.setup();
     render(<CardStudio card={makeScoutCard()} />);
 
@@ -67,3 +72,4 @@ describe("CardStudio profile tabs", () => {
     expect(screen.getAllByText(/\?style=/).length).toBeGreaterThan(0);
   });
 });
+

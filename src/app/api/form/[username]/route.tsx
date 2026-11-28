@@ -148,7 +148,7 @@ export async function GET(
               }}
             >
               <StatBox label="CURRENT" value={String(form.current)} accent="#7dd3fc" />
-              <StatBox label="PRIOR" value={String(form.prior)} accent="#94a3b8" />
+              <StatBox label="PRIOR" value={String(form.previous)} accent="#94a3b8" />
               <StatBox label="OVR" value={String(card.ovr)} accent="#ffb703" />
             </div>
 

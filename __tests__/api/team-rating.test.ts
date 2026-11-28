@@ -100,4 +100,15 @@ describe("GET /api/team-rating", () => {
       connections: [],
     });
   });
+
+  it("rejects empty player lists", async () => {
+    const response = await GET(
+      new Request("https://iceovr.test/api/team-rating?players="),
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: "Invalid request.",
+    });
+  });
 });
+

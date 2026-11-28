@@ -4,6 +4,7 @@ import { GitHubApiAlert } from "@/components/GitHubApiAlert";
 import { PlayerExperience } from "@/components/PlayerExperience";
 import { parseCardStyle } from "@/components/player-card/cardStyles";
 import { parseCustomTheme } from "@/components/player-card/customTheme";
+import { parseGitHubLogin } from "@/lib/github-login";
 import { scoutPlayer } from "@/lib/scout";
 
 /** Must be a literal for Next.js segment config. Keep in sync with SCOUT_REVALIDATE_SECONDS. */
@@ -16,7 +17,14 @@ export async function generateMetadata({
   params: Promise<{ username: string }>;
   searchParams: Promise<{ style?: string; theme?: string }>;
 }): Promise<Metadata> {
-  const { username } = await params;
+  const { username: raw } = await params;
+  const username = parseGitHubLogin(raw);
+  if (!username) {
+    return {
+      title: "GitHub player scouting report",
+      description: "View a public GitHub player scouting report on IceOVR.",
+    };
+  }
   const { style: styleParam, theme: themeParam } = await searchParams;
   const style = parseCardStyle(styleParam);
   const themeQuery =
@@ -68,7 +76,10 @@ export default async function PlayerPage({
   params: Promise<{ username: string }>;
   searchParams: Promise<{ style?: string; theme?: string }>;
 }) {
-  const { username } = await params;
+  const { username: raw } = await params;
+  const username = parseGitHubLogin(raw);
+  if (!username) notFound();
+
   const { style: styleParam, theme: themeParam } = await searchParams;
   const initialStyle = parseCardStyle(styleParam);
   const initialTheme =
@@ -78,6 +89,7 @@ export default async function PlayerPage({
 
   let card;
   try {
+    // React `cache` + L1/L2 scout layers dedupe metadata + page in one request.
     card = await scoutPlayer(username);
   } catch (error) {
     if (isUnknownPlayer(error)) notFound();

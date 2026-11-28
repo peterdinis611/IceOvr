@@ -62,7 +62,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `/form/<username>.png` | Live season form badge |
 | `/api/card/<username>` | Same PNG (API) |
 
-Legacy `/USERNAME.png` and `/USERNAME-form.png` still work for older embeds.
+Legacy `/USERNAME-form.png` still works for older form embeds. Prefer `/card/<username>.png` (catch-all `/USERNAME.png` was removed to shrink the public PNG surface).
 
 Tier, nation (from location) and top language come automatically from GitHub — no query overrides.
 

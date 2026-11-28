@@ -34,6 +34,21 @@ export function PlayerExperience({
       />
 
       <section className="relative z-10 mx-auto mt-2 w-full max-w-6xl px-4 sm:px-6">
+        {card.dataQuality === "estimated" ? (
+          <div
+            role="status"
+            className="mb-2 border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-[11px] leading-snug text-amber-100/90 sm:text-xs"
+          >
+            <span className="font-black uppercase tracking-[0.18em] text-amber-200">
+              Estimated feed
+            </span>
+            <span className="mt-0.5 block text-[var(--steel)] sm:mt-0 sm:ml-2 sm:inline">
+              No live contribution calendar — REST fallback (set{" "}
+              <code className="text-amber-100/80">GITHUB_TOKEN</code> for full
+              GraphQL scouting).
+            </span>
+          </div>
+        ) : null}
         <div className="flex overflow-hidden border-2 border-[var(--kraft)]/18 bg-[linear-gradient(180deg,#1a1612_0%,#0a0908_100%)] shadow-[inset_0_1px_0_rgba(255,183,3,0.12)]">
           <div className="flex shrink-0 flex-col items-center justify-center bg-[var(--goal-red)] px-4 py-3 sm:px-5">
             <span className="text-[9px] font-black uppercase tracking-[0.22em] text-white/65">
@@ -53,7 +68,10 @@ export function PlayerExperience({
               }}
             />
             <p className="relative text-[9px] font-black uppercase tracking-[0.28em] text-[var(--ice)] sm:text-[10px]">
-              Official scouting dossier · GitHub live
+              Official scouting dossier ·{" "}
+              {card.dataQuality === "estimated"
+                ? "estimated REST"
+                : "GitHub live"}
             </p>
             <h1 className="relative mt-1 truncate font-display text-3xl tracking-[0.06em] text-[var(--kraft)] sm:text-5xl">
               {card.displayName}
