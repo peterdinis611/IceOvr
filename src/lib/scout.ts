@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { buildScoutCard } from "./scoring";
 import { fetchGitHubProfile } from "./github";
@@ -19,13 +20,7 @@ async function loadScoutCard(username: string): Promise<ScoutCard> {
   return buildScoutCard(raw);
 }
 
-/**
- * Scout a player with layered caching:
- * 1. In-memory TTL (L1)
- * 2. Next.js Data Cache via `unstable_cache` (L2, cross-request)
- * 3. Apollo + fetch `revalidate` (L3 / network)
- */
-export async function scoutPlayer(username: string): Promise<ScoutCard> {
+async function scoutPlayerCached(username: string): Promise<ScoutCard> {
   const key = scoutCacheKey(username);
 
   const hot = memory.get(key);
@@ -43,6 +38,15 @@ export async function scoutPlayer(username: string): Promise<ScoutCard> {
   memory.set(key, cached);
   return cached;
 }
+
+/**
+ * Scout a player with layered caching:
+ * 1. React `cache` — dedupe within a single RSC request (metadata + page)
+ * 2. In-memory TTL (L1)
+ * 3. Next.js Data Cache via `unstable_cache` (L2, cross-request)
+ * 4. Apollo + fetch `revalidate` (L3 / network)
+ */
+export const scoutPlayer = cache(scoutPlayerCached);
 
 /** Drop L1 entry (e.g. after forced refresh). Next Data Cache needs `revalidateTag`. */
 export function invalidateScoutMemory(username: string): void {

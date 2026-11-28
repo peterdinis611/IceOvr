@@ -12,10 +12,6 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "github.com",
-      },
-      {
-        protocol: "https",
         hostname: "flagcdn.com",
       },
       {
@@ -26,7 +22,6 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
-      // Prefer /form/:user.png — avoids colliding with GitHub usernames ending in "-form"
       {
         source: "/form/:username.png",
         destination: "/api/form/:username",
@@ -35,14 +30,10 @@ const nextConfig: NextConfig = {
         source: "/card/:username.png",
         destination: "/api/card/:username",
       },
-      // Legacy pretty URLs (kept for existing README embeds)
+      // Narrow legacy form embeds only (not catch-all /:user.png)
       {
         source: "/:username-form.png",
         destination: "/api/form/:username",
-      },
-      {
-        source: "/:username.png",
-        destination: "/api/card/:username",
       },
     ];
   },

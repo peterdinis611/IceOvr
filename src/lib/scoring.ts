@@ -147,6 +147,7 @@ export function buildScoutCard(raw: RawGitHubStats): ScoutCard {
     tier,
     stats,
     contributionWeeks: raw.contributionWeeks,
+    dataQuality: raw.dataQuality ?? "live",
     raw: {
       followers: raw.followers,
       stars: raw.totalStars,

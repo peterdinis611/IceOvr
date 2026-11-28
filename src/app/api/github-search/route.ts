@@ -1,13 +1,26 @@
+import { z } from "zod";
+import { enforceRateLimit } from "@/lib/api-http";
+import { RATE_LIMITS } from "@/lib/rate-limit";
+import { githubAvatarUrl, isAllowedAvatarUrl } from "@/lib/avatar";
+
 const GITHUB_API = "https://api.github.com";
 
-export async function GET(request: Request) {
-  const { searchParams } = new URL(request.url);
-  const query = (searchParams.get("q") ?? "")
-    .trim()
-    .replace(/[^\w-]/g, "")
-    .slice(0, 39);
-  if (query.length < 2) return Response.json({ users: [] });
+const searchQuerySchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(39)
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/);
 
+export async function GET(request: Request) {
+  const limited = enforceRateLimit(request, "search", RATE_LIMITS.search);
+  if (limited) return limited;
+
+  const { searchParams } = new URL(request.url);
+  const parsed = searchQuerySchema.safeParse(searchParams.get("q") ?? "");
+  if (!parsed.success) return Response.json({ users: [] });
+
+  const query = parsed.data;
   const headers: HeadersInit = {
     Accept: "application/vnd.github+json",
     "User-Agent": "IceOVR-Team-Builder",
@@ -26,11 +39,16 @@ export async function GET(request: Request) {
   };
   return Response.json(
     {
-      users: payload.items.map((user) => ({
-        login: user.login,
-        avatarUrl: user.avatar_url,
-        url: user.html_url,
-      })),
+      users: payload.items.map((user) => {
+        const avatarUrl = isAllowedAvatarUrl(user.avatar_url)
+          ? user.avatar_url
+          : githubAvatarUrl(user.login);
+        return {
+          login: user.login,
+          avatarUrl,
+          url: `https://github.com/${encodeURIComponent(user.login)}`,
+        };
+      }),
     },
     {
       headers: {

@@ -1,6 +1,10 @@
 import { ImageResponse } from "next/og";
 import { scoutPlayer } from "@/lib/scout";
-import { fetchAvatarDataUrl } from "@/lib/avatar";
+import {
+  fetchAvatarDataUrl,
+  githubAvatarUrl,
+  isAllowedAvatarUrl,
+} from "@/lib/avatar";
 import { computeStreak } from "@/components/player-card/fromScout";
 import { parseCardStyle } from "@/components/player-card/cardStyles";
 import {
@@ -20,6 +24,9 @@ import {
   TIER_VISUAL,
 } from "@/components/player-card/tierStyles";
 import { PNG_CACHE_CONTROL } from "@/lib/cache";
+import { parseGitHubLogin, safeDownloadToken } from "@/lib/github-login";
+import { enforceRateLimit, pngErrorMessage } from "@/lib/api-http";
+import { RATE_LIMITS } from "@/lib/rate-limit";
 
 /** Must be a literal for Next.js segment config. Keep in sync with SCOUT_REVALIDATE_SECONDS. */
 export const revalidate = 3600;
@@ -28,8 +35,18 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ username: string }> },
 ) {
+  const limited = enforceRateLimit(request, "card", RATE_LIMITS.card);
+  if (limited) return limited;
+
   const { username: raw } = await context.params;
-  const username = decodeURIComponent(raw).replace(/\.png$/i, "");
+  const username = parseGitHubLogin(raw);
+  if (!username) {
+    return Response.json(
+      { error: "Invalid GitHub username." },
+      { status: 400 },
+    );
+  }
+
   const url = new URL(request.url);
   const style = parseCardStyle(url.searchParams.get("style"));
   const customTheme = parseCustomTheme(
@@ -39,7 +56,10 @@ export async function GET(
   try {
     const card = await scoutPlayer(username);
     const tierKey = tierFromRating(card.ovr);
-    const avatarSrc = await fetchAvatarDataUrl(card.avatarUrl);
+    const avatarUrl = isAllowedAvatarUrl(card.avatarUrl)
+      ? card.avatarUrl
+      : githubAvatarUrl(card.username);
+    const avatarSrc = await fetchAvatarDataUrl(avatarUrl);
     const streak = computeStreak(card.contributionWeeks);
     const stats = [
       { label: "COMMITS", value: card.raw.commitsLastYear, max: 1200 },
@@ -63,38 +83,44 @@ export async function GET(
                 ? renderCustomPng({ ...input, theme: customTheme })
                 : renderRetroPng(input);
 
+    const file = `iceovr-${safeDownloadToken(username)}-${style}.png`;
     return new ImageResponse(body, {
       width: 640,
       height: 840,
       headers: {
         "Cache-Control": PNG_CACHE_CONTROL,
-        "Content-Disposition": `inline; filename="iceovr-${username}-${style}.png"`,
+        "Content-Disposition": `inline; filename="${file}"`,
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Scout failed";
-    return new ImageResponse(
-      (
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "#1a1208",
-            color: "#e11d2e",
-            fontSize: 28,
-            padding: 40,
-            textAlign: "center",
-          }}
-        >
-          {message}
-        </div>
-      ),
-      { width: 640, height: 840 },
-    );
+    const notFound =
+      error instanceof Error && /not found in the league/i.test(error.message);
+    return errorPng(pngErrorMessage(notFound ? "not_found" : "failed"));
   }
+}
+
+function errorPng(message: string) {
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#1a1208",
+          color: "#e11d2e",
+          fontSize: 28,
+          padding: 40,
+          textAlign: "center",
+        }}
+      >
+        {message}
+      </div>
+    ),
+    { width: 640, height: 840 },
+  );
 }
 
 type PngInput = {

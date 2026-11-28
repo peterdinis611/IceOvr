@@ -61,6 +61,7 @@ export function makeScoutCard(overrides: Partial<ScoutCard> = {}): ScoutCard {
         { date: "2026-01-07", count: 4, level: 2 },
       ],
     ],
+    dataQuality: "live",
     raw: {
       followers: 100,
       stars: 50,

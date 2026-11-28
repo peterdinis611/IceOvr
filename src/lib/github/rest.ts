@@ -155,6 +155,7 @@ export async function fetchGitHubProfileViaRest(
     languages: languageBreakdown,
     repositories,
     recentActivity,
+    dataQuality: "estimated",
   };
 }
 

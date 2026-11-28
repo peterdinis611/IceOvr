@@ -1,19 +1,29 @@
 import { loadCollaborationSignals } from "@/lib/github/collaboration";
 import { scoutPlayer } from "@/lib/scout";
+import { parseGitHubLoginList } from "@/lib/github-login";
+import { enforceRateLimit, publicApiError } from "@/lib/api-http";
+import { RATE_LIMITS } from "@/lib/rate-limit";
 
 const MAX_PLAYERS = 16;
 
 export async function GET(request: Request) {
+  const limited = enforceRateLimit(
+    request,
+    "teamRating",
+    RATE_LIMITS.teamRating,
+  );
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
-  const usernames = [
-    ...new Set(
-      (searchParams.get("players") ?? "")
-        .split(",")
-        .map((value) => value.replace(/^@/, "").replace(/[^a-zA-Z0-9-]/g, ""))
-        .filter(Boolean)
-        .slice(0, MAX_PLAYERS),
-    ),
-  ];
+  const usernames = parseGitHubLoginList(
+    searchParams.get("players"),
+    MAX_PLAYERS,
+  );
+
+  if (usernames.length === 0) {
+    const err = publicApiError(400, "bad_request");
+    return Response.json({ error: err.error }, { status: err.status });
+  }
 
   const results = await Promise.allSettled(
     usernames.map((username) => scoutPlayer(username)),
@@ -24,6 +34,7 @@ export async function GET(request: Request) {
   const ratings = Object.fromEntries(
     cards.map((card) => [card.username.toLowerCase(), card.ovr]),
   );
+  const estimated = cards.some((card) => card.dataQuality === "estimated");
 
   const languages = new Set(
     cards.map((card) => card.topLanguage).filter(Boolean),
@@ -109,6 +120,7 @@ export async function GET(request: Request) {
       scouted: cards.length,
       requested: usernames.length,
       connections,
+      dataQuality: estimated ? "estimated" : "live",
     },
     {
       headers: {

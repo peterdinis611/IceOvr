@@ -3,16 +3,28 @@ import { scoutPlayer } from "@/lib/scout";
 import { getSeasonForm } from "@/lib/season";
 import { PNG_CACHE_CONTROL } from "@/lib/cache";
 import { TIER_META } from "@/lib/tiers";
+import { parseGitHubLogin, safeDownloadToken } from "@/lib/github-login";
+import { enforceRateLimit, pngErrorMessage } from "@/lib/api-http";
+import { RATE_LIMITS } from "@/lib/rate-limit";
 
 /** Must be a literal for Next.js segment config. Keep in sync with SCOUT_REVALIDATE_SECONDS. */
 export const revalidate = 3600;
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ username: string }> },
 ) {
+  const limited = enforceRateLimit(request, "form", RATE_LIMITS.form);
+  if (limited) return limited;
+
   const { username: raw } = await context.params;
-  const username = decodeURIComponent(raw).replace(/-form\.png$/i, "").replace(/\.png$/i, "");
+  const username = parseGitHubLogin(raw);
+  if (!username) {
+    return Response.json(
+      { error: "Invalid GitHub username." },
+      { status: 400 },
+    );
+  }
 
   try {
     const card = await scoutPlayer(username);
@@ -26,8 +38,8 @@ export async function GET(
         : form.direction === "falling"
           ? "#fda4af"
           : "#7dd3fc";
-    const deltaLabel =
-      form.delta > 0 ? `+${form.delta}` : String(form.delta);
+    const deltaLabel = form.delta > 0 ? `+${form.delta}` : String(form.delta);
+    const estimated = card.dataQuality === "estimated";
 
     return new ImageResponse(
       (
@@ -36,7 +48,7 @@ export async function GET(
             width: "100%",
             height: "100%",
             display: "flex",
-            background: "linear-gradient(135deg, #0c1929 0%, #1a1208 55%, #111827 100%)",
+            backgroundColor: "#0c1929",
             color: "#f8fafc",
             padding: 28,
             position: "relative",
@@ -44,23 +56,12 @@ export async function GET(
         >
           <div
             style={{
-              position: "absolute",
-              inset: 0,
-              opacity: 0.2,
-              backgroundImage:
-                "repeating-linear-gradient(-28deg, transparent 0 18px, rgba(125,211,252,0.12) 18px 22px)",
-              display: "flex",
-            }}
-          />
-          <div
-            style={{
               flex: 1,
               display: "flex",
               flexDirection: "column",
-              border: "2px solid rgba(255,183,3,0.35)",
-              background: "rgba(7,21,36,0.88)",
+              border: "2px solid rgba(255,255,255,0.14)",
+              backgroundColor: "#111827",
               padding: 22,
-              position: "relative",
             }}
           >
             <div
@@ -73,7 +74,7 @@ export async function GET(
               <div style={{ display: "flex", flexDirection: "column" }}>
                 <div
                   style={{
-                    fontSize: 12,
+                    fontSize: 14,
                     fontWeight: 900,
                     letterSpacing: 3,
                     color: "#7dd3fc",
@@ -84,10 +85,9 @@ export async function GET(
                 </div>
                 <div
                   style={{
-                    marginTop: 6,
-                    fontSize: 34,
+                    marginTop: 8,
+                    fontSize: 28,
                     fontWeight: 900,
-                    letterSpacing: 1,
                     display: "flex",
                   }}
                 >
@@ -96,104 +96,65 @@ export async function GET(
                 <div
                   style={{
                     marginTop: 4,
-                    fontSize: 16,
+                    fontSize: 14,
                     color: "rgba(248,250,252,0.65)",
                     display: "flex",
                   }}
                 >
                   @{card.username}
+                  {estimated ? " · estimated feed" : ""}
                 </div>
               </div>
               <div
                 style={{
                   display: "flex",
                   flexDirection: "column",
-                  alignItems: "center",
-                  background: "rgba(225,29,46,0.18)",
-                  border: "2px solid #e11d2e",
-                  padding: "8px 14px",
+                  alignItems: "flex-end",
+                  gap: 8,
                 }}
               >
-                <div style={{ fontSize: 40, fontWeight: 900, lineHeight: 1, display: "flex" }}>
-                  {card.ovr}
-                </div>
                 <div
                   style={{
-                    fontSize: 11,
+                    backgroundColor: tier.accent,
+                    color: "#0a0908",
+                    padding: "4px 10px",
+                    fontSize: 12,
                     fontWeight: 900,
                     letterSpacing: 2,
-                    color: tier.accent,
                     display: "flex",
                   }}
                 >
-                  OVR
+                  {tier.label}
                 </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                marginTop: 22,
-                display: "flex",
-                gap: 14,
-                alignItems: "stretch",
-              }}
-            >
-              <div
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  border: `2px solid ${tone}`,
-                  background: "rgba(0,0,0,0.35)",
-                  padding: 16,
-                }}
-              >
                 <div
                   style={{
-                    fontSize: 42,
+                    fontSize: 36,
                     fontWeight: 900,
                     color: tone,
                     display: "flex",
-                    gap: 10,
-                    alignItems: "center",
                   }}
                 >
-                  <span>{arrow}</span>
-                  <span>{form.direction.toUpperCase()}</span>
+                  {arrow} {deltaLabel}
                 </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontSize: 13,
-                    letterSpacing: 2,
-                    fontWeight: 800,
-                    color: "rgba(248,250,252,0.7)",
-                    display: "flex",
-                  }}
-                >
-                  30-DAY TREND
-                </div>
-              </div>
-              <div
-                style={{
-                  width: 140,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 10,
-                }}
-              >
-                <StatBox label="Δ 30d" value={deltaLabel} accent={tone} />
-                <StatBox label="Streak" value={`${form.streak}d`} accent="#7dd3fc" />
               </div>
             </div>
 
             <div
               style={{
-                marginTop: "auto",
-                paddingTop: 16,
+                marginTop: 18,
+                display: "flex",
+                gap: 10,
+                flex: 1,
+              }}
+            >
+              <StatBox label="CURRENT" value={String(form.current)} accent="#7dd3fc" />
+              <StatBox label="PRIOR" value={String(form.prior)} accent="#94a3b8" />
+              <StatBox label="OVR" value={String(card.ovr)} accent="#ffb703" />
+            </div>
+
+            <div
+              style={{
+                marginTop: 14,
                 display: "flex",
                 justifyContent: "space-between",
                 fontSize: 11,
@@ -215,12 +176,13 @@ export async function GET(
         height: 320,
         headers: {
           "Cache-Control": PNG_CACHE_CONTROL,
-          "Content-Disposition": `inline; filename="iceovr-${username}-form.png"`,
+          "Content-Disposition": `inline; filename="iceovr-${safeDownloadToken(username)}-form.png"`,
         },
       },
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Scout failed";
+    const notFound =
+      error instanceof Error && /not found in the league/i.test(error.message);
     return new ImageResponse(
       (
         <div
@@ -230,14 +192,14 @@ export async function GET(
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "#1a1208",
+            backgroundColor: "#1a1208",
             color: "#e11d2e",
             fontSize: 24,
             padding: 40,
             textAlign: "center",
           }}
         >
-          {message}
+          {pngErrorMessage(notFound ? "not_found" : "failed")}
         </div>
       ),
       { width: 640, height: 320 },
@@ -263,7 +225,7 @@ function StatBox({
         alignItems: "center",
         justifyContent: "center",
         border: "1px solid rgba(255,255,255,0.12)",
-        background: "rgba(0,0,0,0.35)",
+        backgroundColor: "#0a0908",
         padding: 10,
       }}
     >

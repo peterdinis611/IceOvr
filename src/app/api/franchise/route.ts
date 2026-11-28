@@ -1,29 +1,35 @@
 import { fetchOrgMembers } from "@/lib/github/org";
 import { buildFranchiseRoster } from "@/lib/franchise";
 import { scoutPlayer } from "@/lib/scout";
+import { parseGitHubLogin } from "@/lib/github-login";
+import { enforceRateLimit, publicApiError } from "@/lib/api-http";
+import { RATE_LIMITS } from "@/lib/rate-limit";
 
 const MAX_SCOUT = 16;
 
 export async function GET(request: Request) {
+  const limited = enforceRateLimit(
+    request,
+    "franchise",
+    RATE_LIMITS.franchise,
+  );
+  if (limited) return limited;
+
   const { searchParams } = new URL(request.url);
-  const org = (searchParams.get("org") ?? "")
-    .replace(/^@/, "")
-    .replace(/[^a-zA-Z0-9-]/g, "");
+  const org = parseGitHubLogin(searchParams.get("org"));
 
   if (!org) {
-    return Response.json({ error: "Missing org" }, { status: 400 });
+    const err = publicApiError(400, "bad_request");
+    return Response.json({ error: err.error }, { status: err.status });
   }
 
   try {
     const { name, members } = await fetchOrgMembers(org);
     if (members.length === 0) {
-      return Response.json(
-        { error: `No public members found for ${org}.` },
-        { status: 404 },
-      );
+      const err = publicApiError(404, "not_found");
+      return Response.json({ error: err.error }, { status: err.status });
     }
 
-    // Scout a capped set — prefer listed order (public members), then OVR later.
     const toScout = members.slice(0, MAX_SCOUT);
     const settled = await Promise.allSettled(
       toScout.map((member) => scoutPlayer(member.login)),
@@ -33,13 +39,12 @@ export async function GET(request: Request) {
     );
 
     if (cards.length === 0) {
-      return Response.json(
-        { error: "Could not scout any org members right now." },
-        { status: 502 },
-      );
+      const err = publicApiError(502, "upstream");
+      return Response.json({ error: err.error }, { status: err.status });
     }
 
     const assignment = buildFranchiseRoster(name, toScout, cards, MAX_SCOUT);
+    const estimated = cards.some((card) => card.dataQuality === "estimated");
 
     return Response.json(
       {
@@ -48,6 +53,7 @@ export async function GET(request: Request) {
         memberCount: members.length,
         scouted: cards.length,
         assignment,
+        dataQuality: estimated ? "estimated" : "live",
       },
       {
         headers: {
@@ -56,9 +62,9 @@ export async function GET(request: Request) {
       },
     );
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Franchise draft failed";
-    const status = /not found/i.test(message) ? 404 : 502;
-    return Response.json({ error: message }, { status });
+    const notFound =
+      error instanceof Error && /not found/i.test(error.message);
+    const err = publicApiError(notFound ? 404 : 502, notFound ? "not_found" : "upstream");
+    return Response.json({ error: err.error }, { status: err.status });
   }
 }

@@ -25,6 +25,9 @@ export type GitHubActivity = {
   occurredAt: string;
 };
 
+/** `estimated` = REST fallback with synthesized calendar / guessed reviews. */
+export type ScoutDataQuality = "live" | "estimated";
+
 export interface RawGitHubStats {
   login: string;
   name: string | null;
@@ -49,6 +52,7 @@ export interface RawGitHubStats {
   languages?: GitHubLanguage[];
   repositories?: GitHubRepository[];
   recentActivity?: GitHubActivity[];
+  dataQuality?: ScoutDataQuality;
 }
 
 export interface PlayerStats {
@@ -74,6 +78,8 @@ export interface ScoutCard {
   tier: Tier;
   stats: PlayerStats;
   contributionWeeks: ContributionWeek[];
+  /** Live GraphQL calendar vs estimated REST fallback. */
+  dataQuality: ScoutDataQuality;
   raw: {
     followers: number;
     stars: number;

@@ -91,5 +91,6 @@ export function mapGraphQLUser(user: GraphQLScoutUser): RawGitHubStats {
         detail: `Pull request${pullRequest!.repository ? ` · ${pullRequest!.repository.nameWithOwner}` : ""}`,
         occurredAt: pullRequest!.createdAt,
       })),
+    dataQuality: weeks.length ? "live" : "estimated",
   };
 }
